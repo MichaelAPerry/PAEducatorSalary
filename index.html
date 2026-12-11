@@ -1,195 +1,166 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PA Teacher Dashboard</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <style>
-    html, body {
-      height: 100%;
-      margin: 0;
-      font-family: sans-serif;
-    }
-    #map {
-      position: absolute;
-      top: 0;
-      left: 0;
-      height: 100%;
-      width: 100%;
-      z-index: 0;
-    }
-    #sidebar {
-      position: absolute;
-      top: 0;
-      right: 0;
-      width: 320px;
-      height: 100%;
-      background: #fff;
-      overflow-y: auto;
-      padding: 15px;
-      border-left: 1px solid #ccc;
-      z-index: 1000;
-    }
-    #search {
-      position: absolute;
-      top: 10px;
-      left: 10px;
-      z-index: 1100;
-      background: white;
-      padding: 5px;
-      border: 1px solid #ccc;
-    }
-    #sidebar ul {
-      padding-left: 1em;
-    }
-    #sidebar li {
-      margin-bottom: 0.8em;
-      list-style-type: none;
-    }
-    .teacher {
-      color: #0077cc;
-    }
-    .admin {
-      color: #cc5500;
-      font-weight: bold;
-    }
-    .badge {
-      font-size: 0.75em;
-      margin-right: 5px;
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pennsylvania Educator Salaries, 2025-26</title>
+<meta name="description" content="Pennsylvania public school professional staff and pay, county by county and district by district, from the Department of Education's 2025-26 staff report.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+/* A reference map: the shading carries the one number people come for (average teacher pay);
+   everything else is plain text and tables in the side panel. */
+:root{--ink:#1d2228;--mute:#5d6670;--line:#dde1e5;--bg:#fff;--acc:#1f5f8b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+.app{display:grid;grid-template-columns:1fr 380px;height:100%}
+#map{height:100%;background:#fff}
+aside{border-left:1px solid var(--line);overflow-y:auto;padding:16px 18px 40px}
+h1{font-size:20px;margin:0 0 4px}
+h2{font-size:18px;margin:18px 0 6px}
+h3{font-size:14px;margin:18px 0 6px;color:var(--mute);font-weight:600}
+p{margin:4px 0}
+.mute{color:var(--mute);font-size:13px}
+input[type=search]{width:100%;font:inherit;padding:9px 10px;border:1px solid #b9c0c7;border-radius:6px;margin:10px 0 2px}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.nums{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin:8px 0}
+.nums b{display:block;font-size:19px}
+.nums span{font-size:12px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:5px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th button{all:unset;cursor:pointer}
+th button[aria-sort]::after{content:attr(data-arrow)}
+ul.people{list-style:none;padding:0;margin:0}
+ul.people li{padding:7px 0;border-bottom:1px solid var(--line)}
+ul.people .who{font-weight:600}
+ul.people .pay{float:right;font-variant-numeric:tabular-nums}
+.more{font:inherit;margin-top:10px;padding:8px 12px;border:1px solid #b9c0c7;border-radius:6px;background:#fff;cursor:pointer}
+.legend{background:#fff;padding:8px 10px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.2);font-size:12px;line-height:1.5}
+.legend i{display:inline-block;width:14px;height:12px;margin-right:6px;vertical-align:-1px}
+.src{margin-top:28px;font-size:12px;color:var(--mute)}
+.src a{color:var(--mute)}
+@media (max-width:760px){.app{grid-template-columns:1fr;grid-template-rows:55vh auto;height:auto}#map{height:55vh}aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
 </head>
 <body>
-  <div id="search">
-    <input type="text" id="searchBox" placeholder="Search name, county, district...">
-  </div>
-  <div id="map"></div>
-  <div id="sidebar">
-    <h2>Welcome!</h2>
-    <p>Click a county to explore educator data or use the search bar above to filter by name, county, or district.</p>
-    <p><strong>Legend:</strong></p>
-    <ul>
-      <li><span class="badge teacher">👨‍🏫</span> Classroom Teacher</li>
-      <li><span class="badge admin">👩‍💼</span> Administrator / Coordinator</li>
-    </ul>
-  </div>
+<div class="app">
+  <div id="map" role="region" aria-label="Map of Pennsylvania counties shaded by average classroom teacher salary"></div>
+  <aside>
+    <h1>Pennsylvania educator salaries</h1>
+    <p class="mute" id="asof">Loading…</p>
+    <label for="q" class="mute">Search a name, school district or county</label>
+    <input type="search" id="q" autocomplete="off" placeholder="e.g. Indiana Area SD">
+    <div id="panel"></div>
+    <p class="src">Source: Pennsylvania Department of Education, <a href="https://www.pa.gov/agencies/education/data-and-reporting/school-staff/professional-and-support-personnel">Professional Personnel Individual Staff Report</a>, staff on the job on the snapshot date. Long-term substitutes and per diem staff are not in the report. Averages count full-time staff only; each person is listed once, under their primary assignment. Salaries are public record as reported by each school entity. The 2026-27 report has not been published yet.</p>
+  </aside>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), panel=$('#panel');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd=n=>n==null?'—':'$'+n.toLocaleString('en-US');
+const file=c=>'data/county/'+c.replace(/ /g,'_')+'.json';
+// one hue, light to dark: higher average teacher pay is darker
+const RAMP=['#e7eff6','#c3d7e8','#93b8d6','#5f93be','#336f9f','#1b4e78'];
+let S,cuts,layer,current=null,cache={},searchIdx=null;
 
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script>
-    const map = L.map('map').setView([40.9, -77.6], 7);
+const map=L.map('map',{zoomSnap:.25,minZoom:6}).setView([40.95,-77.6],7);
+map.attributionControl.setPrefix(false);
 
-    const light = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap contributors & Carto'
-    }).addTo(map);
+function colour(v){if(v==null)return '#eee';let i=0;while(i<cuts.length&&v>=cuts[i])i++;return RAMP[i]}
 
-    let detailedData = {};
+Promise.all([fetch('data/summary.json').then(r=>r.json()),fetch('data/counties.geojson').then(r=>r.json())]).then(([sum,geo])=>{
+  S=sum;
+  $('#asof').textContent=`${S.year} school year · staff on the job ${new Date(S.snapshot+'T12:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})}`;
+  const vals=Object.values(S.counties).map(c=>c.teacher_avg).filter(Boolean).sort((a,b)=>a-b);
+  cuts=[1,2,3,4,5].map(k=>vals[Math.floor(vals.length*k/6)]);
+  layer=L.geoJSON(geo,{
+    style:f=>({color:'#fff',weight:1,fillColor:colour(S.counties[f.properties.name]?.teacher_avg),fillOpacity:1}),
+    onEachFeature:(f,l)=>{const n=f.properties.name,c=S.counties[n];
+      l.bindTooltip(`<b>${esc(n)}</b><br>Avg teacher ${usd(c?.teacher_avg)}`,{sticky:true});
+      l.on('click',()=>openCounty(n));
+      l.on('mouseover',()=>l.setStyle({weight:3,color:'#1d2228'}));
+      l.on('mouseout',()=>l.setStyle({weight:n===current?3:1,color:n===current?'#1d2228':'#fff'}));}
+  }).addTo(map);
+  map.fitBounds(layer.getBounds(),{padding:[8,8]});map.setMaxBounds(layer.getBounds().pad(.3));
+  const lg=L.control({position:'bottomleft'});
+  lg.onAdd=()=>{const d=L.DomUtil.create('div','legend');const lo=[vals[0],...cuts],hi=[...cuts,vals[vals.length-1]];
+    d.innerHTML='<b>Avg classroom teacher salary</b><br>'+RAMP.map((c,i)=>`<i style="background:${c}"></i>${usd(lo[i])} – ${usd(hi[i])}`).reverse().join('<br>');return d};
+  lg.addTo(map);
+  showState();
+}).catch(()=>{panel.innerHTML='<p>The data did not load. Reload the page to try again.</p>'});
 
-    // Load both files at the same time and handle potential errors
-    Promise.all([
-      fetch('pa_teacher_detailed_by_county.json').then(res => {
-          if (!res.ok) throw new Error(`Teacher JSON failed: ${res.statusText}`);
-          return res.json();
-      }),
-      fetch('PaCounty2025_04.geojson').then(res => {
-          if (!res.ok) throw new Error(`GeoJSON failed: ${res.statusText}`);
-          return res.json();
-      })
-    ])
-    .then(([teacherData, geojsonData]) => {
-      // Both files loaded successfully
-      detailedData = teacherData;
+function nums(s){return `<div class="nums">
+  <div><b>${usd(s.teacher_avg)}</b><span>average classroom teacher</span></div>
+  <div><b>${usd(s.teacher_median)}</b><span>median classroom teacher</span></div>
+  <div><b>${s.staff.toLocaleString()}</b><span>professional staff</span></div>
+  <div><b>${usd(s.other_avg)}</b><span>average for other professional staff</span></div></div>`}
 
-      L.geoJSON(geojsonData, {
-        style: {
-          color: '#333', weight: 1, fillColor: '#7bccc4', fillOpacity: 0.6
-        },
-        onEachFeature: (feature, layer) => {
-          const county = feature.properties.COUNTY_NAM;
-          layer.on('click', () => showSidebar(county));
-        }
-      }).addTo(map);
-    })
-    .catch(error => {
-      // Catch any errors and display them in the sidebar
-      console.error("Data loading error:", error);
-      document.getElementById('sidebar').innerHTML = `
-        <h2 style="color: red;">Error Loading Data</h2>
-        <p>The map boundaries or teacher data failed to load.</p>
-        <p><b>Developer note:</b> If you opened this file directly in your browser (your URL starts with <code>file:///</code>), the browser is likely blocking the data files for security reasons. You must run this through a local web server.</p>
-        <p><small>${error.message}</small></p>`;
-    });
+function showState(){current=null;restyle();
+  const rows=Object.entries(S.counties).sort((a,b)=>(b[1].teacher_avg||0)-(a[1].teacher_avg||0));
+  panel.innerHTML=`<h2>Statewide</h2>${nums(S.state)}<h3>Counties by average teacher salary</h3>
+  <table><thead><tr><th>County</th><th class="n">Teachers</th><th class="n">Avg teacher</th></tr></thead><tbody>${
+  rows.map(([n,c])=>`<tr><td><a href="#${encodeURIComponent(n)}">${esc(n)}</a></td><td class="n">${c.teachers.toLocaleString()}</td><td class="n">${usd(c.teacher_avg)}</td></tr>`).join('')}</tbody></table>`}
 
-    function showSidebar(county) {
-      const sidebar = document.getElementById('sidebar');
-      const staff = detailedData[county] || detailedData[county.toUpperCase()] || detailedData[county.toLowerCase()];
-      
-      if (!staff) {
-        sidebar.innerHTML = `<h2>${county}</h2><p>No data available.</p>`;
-      } else {
-        const total = staff.length;
-        const teachers = staff.filter(p => p.category === "Classroom Teachers").length;
-        const admins = staff.filter(p => p.role.toLowerCase().includes("admin") || p.category.includes("Coordinator")).length;
+function restyle(){layer&&layer.eachLayer(l=>{const on=l.feature.properties.name===current;l.setStyle({weight:on?3:1,color:on?'#1d2228':'#fff'});if(on)l.bringToFront()})}
 
-        const avgTeacher = avg(staff.filter(p => p.category === "Classroom Teachers").map(p => p.salary));
-        const avgAdmin = avg(staff.filter(p => p.role.toLowerCase().includes("admin") || p.category.includes("Coordinator")).map(p => p.salary));
+let sortKey='teacher_avg',sortDir=-1;
+async function openCounty(n,filter=''){
+  const c=S.counties[n];if(!c)return;current=n;restyle();
+  if(location.hash!=='#'+encodeURIComponent(n))history.replaceState(null,'','#'+encodeURIComponent(n));
+  panel.innerHTML=`<p><a href="#" id="back">All counties</a></p><h2>${esc(n)} County</h2>${nums(c)}
+    <h3>School entities</h3><div id="dt"></div>
+    <h3>Staff</h3><label for="f" class="mute">Filter this county</label><input type="search" id="f" value="${esc(filter)}" placeholder="name, district, school or role"><div id="pl"><p class="mute">Loading staff…</p></div>`;
+  $('#back').onclick=e=>{e.preventDefault();history.replaceState(null,'',location.pathname);showState()};
+  drawDistricts(c);
+  if(!cache[n])cache[n]=await fetch(file(n)).then(r=>r.json()).catch(()=>null);
+  if(current!==n)return;
+  const f=$('#f');f.oninput=()=>drawPeople(n,f.value);drawPeople(n,filter);
+  panel.closest('aside').scrollTop=0;
+}
 
-        let html = `<h2>${county} County</h2>
-          <p>Total Staff: ${total}</p>
-          <p>Teachers: ${teachers}</p>
-          <p>Admins/Coordinators: ${admins}</p>
-          <p>Avg Teacher Salary: $${avgTeacher.toLocaleString()}</p>
-          <p>Avg Admin Salary: $${avgAdmin.toLocaleString()}</p>
-          <hr><ul>`;
-          
-        html += staff.map(p => {
-          const isAdmin = p.role.toLowerCase().includes("admin") || p.category.includes("Coordinator");
-          const badge = isAdmin ? '👩‍💼' : '👨‍🏫';
-          const cssClass = isAdmin ? 'admin' : 'teacher';
-          return `<li class="${cssClass}"><span class="badge">${badge}</span><b>${p.full_name}</b><br>${p.role}, $${p.salary.toLocaleString()}<br><small>${p.district}</small></li>`;
-        }).join('');
-        
-        html += '</ul>';
-        sidebar.innerHTML = html;
-      }
-      setTimeout(() => map.invalidateSize(), 200);
-    }
+function drawDistricts(c){
+  const rows=Object.entries(c.districts).sort((a,b)=>sortKey==='name'?sortDir*a[0].localeCompare(b[0]):sortDir*((a[1][sortKey]??-1)-(b[1][sortKey]??-1)));
+  const th=(k,l,cls='')=>`<th class="${cls}"><button data-k="${k}" ${sortKey===k?`aria-sort="${sortDir>0?'ascending':'descending'}" data-arrow="${sortDir>0?' ▲':' ▼'}"`:''}>${l}</button></th>`;
+  $('#dt').innerHTML=`<table><thead><tr>${th('name','Name')}${th('teachers','Teachers','n')}${th('teacher_avg','Avg teacher','n')}</tr></thead><tbody>${
+    rows.map(([d,x])=>`<tr><td>${esc(d)}<br><span class="mute">${esc(x.type)}</span></td><td class="n">${x.teachers}</td><td class="n">${usd(x.teacher_avg)}</td></tr>`).join('')}</tbody></table>`;
+  $('#dt').querySelectorAll('th button').forEach(b=>b.onclick=()=>{const k=b.dataset.k;sortDir=sortKey===k?-sortDir:(k==='name'?1:-1);sortKey=k;drawDistricts(c)});
+}
 
-    function avg(arr) {
-      if (!arr.length) return 0;
-      return Math.round(arr.reduce((a, b) => a + b, 0) / arr.length);
-    }
+function drawPeople(n,q,limit=150){
+  const all=cache[n],el=$('#pl');if(!el)return;
+  if(!all){el.innerHTML='<p>The staff list did not load.</p>';return}
+  const t=q.trim().toLowerCase(),hit=t?all.filter(p=>(p.n+' '+p.d+' '+p.sc+' '+p.r).toLowerCase().includes(t)):all;
+  el.innerHTML=`<p class="mute">${hit.length.toLocaleString()} ${hit.length===1?'person':'people'}</p><ul class="people">${hit.slice(0,limit).map(p=>
+    `<li><span class="pay">${usd(p.s)}</span><span class="who">${esc(p.n)}</span><br>${esc(p.r)}${p.ft?'':' (part time)'}<br><span class="mute">${esc(p.sc||p.d)}${p.sc&&p.sc!==p.d?' · '+esc(p.d):''} · ${p.y??'?'} yrs in education · ${esc(p.g)}</span></li>`).join('')}</ul>${
+    hit.length>limit?`<button class="more" id="more">Show ${Math.min(150,hit.length-limit)} more</button>`:''}`;
+  const m=$('#more');if(m)m.onclick=()=>drawPeople(n,q,limit+150);
+}
 
-    document.getElementById('searchBox').addEventListener('input', function(e) {
-      const q = e.target.value.toLowerCase();
-      const results = [];
-      for (const [county, staff] of Object.entries(detailedData)) {
-        for (const person of staff) {
-          if (
-            person.full_name.toLowerCase().includes(q) ||
-            person.district.toLowerCase().includes(q) ||
-            county.toLowerCase().includes(q)
-          ) {
-            results.push({ county, person });
-          }
-        }
-      }
-      
-      const sidebar = document.getElementById('sidebar');
-      if (results.length === 0) {
-        sidebar.innerHTML = `<p>No matches found.</p>`;
-      } else {
-        let html = `<h2>Search Results (${results.length})</h2><ul>`;
-        html += results.map(r => {
-          const isAdmin = r.person.role.toLowerCase().includes("admin") || r.person.category.includes("Coordinator");
-          const badge = isAdmin ? '👩‍💼' : '👨‍🏫';
-          const cssClass = isAdmin ? 'admin' : 'teacher';
-          return `<li class="${cssClass}"><span class="badge">${badge}</span><b>${r.person.full_name}</b><br>${r.person.role}, $${r.person.salary.toLocaleString()}<br><small>${r.county} / ${r.person.district}</small></li>`;
-        }).join('');
-        html += '</ul>';
-        sidebar.innerHTML = html;
-      }
-    });
-  </script>
+let qt;
+$('#q').addEventListener('input',e=>{clearTimeout(qt);const q=e.target.value.trim();qt=setTimeout(()=>search(q),250)});
+async function search(q){
+  if(!S)return;
+  if(q.length<3){q?panel.innerHTML='<p class="mute">Type at least three letters.</p>':(current?openCounty(current):showState());return}
+  const t=q.toLowerCase(),counties=Object.keys(S.counties).filter(c=>c.toLowerCase().includes(t));
+  const districts=[];for(const [c,x] of Object.entries(S.counties))for(const d of Object.keys(x.districts))if(d.toLowerCase().includes(t))districts.push([d,c]);
+  let html=counties.map(c=>`<li><a href="#${encodeURIComponent(c)}">${esc(c)} County</a></li>`).join('')+districts.slice(0,30).map(([d,c])=>`<li><a href="#" data-c="${esc(c)}" data-f="${esc(d)}">${esc(d)}</a> <span class="mute">${esc(c)}</span></li>`).join('');
+  panel.innerHTML=`<h2>Results</h2><ul class="people" id="sr">${html}<li class="mute">Searching names…</li></ul>`;
+  if(!searchIdx)searchIdx=await fetch('data/search.json').then(r=>r.json()).catch(()=>[]);
+  if($('#q').value.trim()!==q)return;
+  const names=searchIdx.filter(p=>p[0].toLowerCase().includes(t));
+  html+=names.slice(0,100).map(p=>`<li><a href="#" data-c="${esc(p[1])}" data-f="${esc(p[0])}">${esc(p[0])}</a> <span class="mute">${esc(p[2])}, ${esc(p[1])}</span></li>`).join('');
+  if(names.length>100)html+=`<li class="mute">${(names.length-100).toLocaleString()} more names; add more letters.</li>`;
+  if(!html)html='<li>No matches.</li>';
+  $('#sr').innerHTML=html;
+  $('#sr').querySelectorAll('a[data-c]').forEach(a=>a.onclick=e=>{e.preventDefault();openCounty(a.dataset.c,a.dataset.f)});
+}
+
+window.addEventListener('hashchange',()=>{const n=decodeURIComponent(location.hash.slice(1));if(S&&S.counties[n])openCounty(n)});
+const wait=setInterval(()=>{if(!S)return;clearInterval(wait);const n=decodeURIComponent(location.hash.slice(1));if(S.counties[n])openCounty(n)},100);
+}
+</script>
 </body>
 </html>
